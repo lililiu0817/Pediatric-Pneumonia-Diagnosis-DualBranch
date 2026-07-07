@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>小儿肺炎双轨诊断系统 - 病例资料库</title>
+    <link rel="stylesheet" href="/static/css/theme.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+
+<body data-theme="default">
+    <script>
+        const savedTheme = localStorage.getItem('pneumonia_theme');
+        if (savedTheme) {
+            document.body.setAttribute('data-theme', savedTheme);
+        }
+    </script>
+    <nav id="navbar">
+        <div class="nav-container">
+            <div class="nav-brand">
+                <i class="fas fa-heartbeat"></i>
+                <h1>小儿肺炎双轨诊断系统</h1>
+            </div>
+            <div class="nav-menu">
+                <div class="nav-item"><a href="/"><i class="fas fa-home"></i> 首页</a></div>
+                <div class="nav-item"><a href="/experiment"><i class="fas fa-flask"></i> 模型实验台</a></div>
+                <div class="nav-item active"><a href="/cases"><i class="fas fa-folder-medical"></i> 病例资料库</a></div>
+                <div class="nav-item"><a href="/batch"><i class="fas fa-layer-group"></i> 批量诊断</a></div>
+                <div class="nav-item"><a href="/config"><i class="fas fa-sliders-h"></i> 参数配置</a></div>
+                <div class="nav-item"><a href="/settings"><i class="fas fa-cog"></i> 系统设置</a></div>
+            </div>
+            <div class="nav-right">
+                <div class="nav-user">
+                    <img src="https://ui-avatars.com/api/?name=Doctor&background=rgba(255,255,255,0.2)&color=fff">
+                    <span>医生</span>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="page-container">
+        <div class="page-header">
+            <h2 class="page-title"><i class="fas fa-folder-medical"></i> 病例资料库</h2>
+            <div style="display: flex; gap: 10px;">
+                <button class="btn-primary" onclick="exportAllCases()"><i class="fas fa-file-csv"></i> 导出全部CSV</button>
+                <button class="btn-secondary" onclick="refreshCases()"><i class="fas fa-sync"></i> 刷新</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="row">
+                <div class="sidebar">
+                    <div class="sidebar-section">
+                        <div class="sidebar-title"><i class="fas fa-filter"></i> 筛选条件</div>
+                        <div class="filter-group">
+                            <label class="filter-label">DL诊断结果</label>
+                            <select class="filter-select" id="dlFilter" onchange="applyFilters()">
+                                <option value="">全部</option>
+                                <option value="NORMAL">正常</option>
+                                <option value="BACTERIAL">细菌性肺炎</option>
+                                <option value="VIRAL">病毒性肺炎</option>
+                            </select>
+                        </div>
+                        <div class="filter-group">
+                            <label class="filter-label">SVM诊断结果</label>
+                            <select class="filter-select" id="svmFilter" onchange="applyFilters()">
+                                <option value="">全部</option>
+                                <option value="NORMAL">正常</option>
+                                <option value="BACTERIAL">细菌性肺炎</option>
+                                <option value="VIRAL">病毒性肺炎</option>
+                            </select>
+                        </div>
+                        <div class="filter-group">
+                            <label class="filter-label">数据集来源</label>
+                            <select class="filter-select" id="datasetFilter" onchange="applyFilters()">
+                                <option value="">全部</option>
+                                <option value="Kaggle">Kaggle</option>
+                                <option value="ChestX-ray14">ChestX-ray14</option>
+                                <option value="Batch">批量上传</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="sidebar-section">
+                        <div class="sidebar-title"><i class="fas fa-search"></i> 搜索</div>
+                        <div class="filter-group">
+                            <input type="text" class="filter-input" id="searchInput" placeholder="搜索病例编号或文件名..."
+                                onkeyup="handleSearch()">
+                            <button class="btn-primary" style="width: 100%; margin-top: 10px;"
+                                onclick="applyFilters()">搜索</button>
+                        </div>
+                    </div>
+                    <div class="sidebar-section">
+                        <div class="sidebar-title"><i class="fas fa-chart-bar"></i> 统计概览</div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                            <div
+                                style="text-align: center; padding: 10px; background: var(--bg-gray); border-radius: 6px;">
+                                <div style="font-size: 20px; font-weight: 700; color: var(--primary-blue);"
+                                    id="totalCount">0</div>
+                                <div style="font-size: 11px; color: var(--text-secondary);">总病例</div>
+                            </div>
+                            <div
+                                style="text-align: center; padding: 10px; background: var(--bg-gray); border-radius: 6px;">
+                                <div style="font-size: 20px; font-weight: 700; color: var(--normal-green);"
+                                    id="normalCount">0</div>
+                                <div style="font-size: 11px; color: var(--text-secondary);">正常</div>
+                            </div>
+                            <div
+                                style="text-align: center; padding: 10px; background: var(--bg-gray); border-radius: 6px;">
+                                <div style="font-size: 20px; font-weight: 700; color: var(--bacterial-orange);"
+                                    id="bacterialCount">0</div>
+                                <div style="font-size: 11px; color: var(--text-secondary);">细菌性</div>
+                            </div>
+                            <div
+                                style="text-align: center; padding: 10px; background: var(--bg-gray); border-radius: 6px;">
+                                <div style="font-size: 20px; font-weight: 700; color: var(--viral-pink);"
+                                    id="viralCount">0</div>
+                                <div style="font-size: 11px; color: var(--text-secondary);">病毒性</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col">
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title"><i class="fas fa-list"></i> 病例列表</h3>
+                            <div style="display: flex; gap: 10px; align-items: center;">
+                                <label style="font-size: 13px; color: var(--text-secondary);">批量操作：</label>
+                                <button class="btn-secondary" onclick="selectAll()">全选</button>
+                                <button class="btn-secondary" onclick="deselectAll()">取消</button>
+                                <button class="btn-secondary" onclick="batchExport()">导出选中</button>
+                                <button class="btn-secondary" onclick="batchDelete()">删除选中</button>
+                            </div>
+                        </div>
+
+                        <div id="casesContainer">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th><input type="checkbox" onclick="toggleSelectAll(this)"></th>
+                                        <th>缩略图</th>
+                                        <th>文件名</th>
+                                        <th>DL诊断</th>
+                                        <th>SVM诊断</th>
+                                        <th>置信度</th>
+                                        <th>数据集</th>
+                                        <th>上传时间</th>
+                                        <th>操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="casesTableBody">
+                                    <tr>
+                                        <td colspan="9" style="text-align: center; padding: 40px;">
+                                            <i class="fas fa-spinner fa-spin"
+                                                style="font-size: 24px; color: var(--primary-blue);"></i>
+                                            <p style="margin-top: 10px; color: var(--text-secondary);">加载中...</p>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="pagination" id="pagination">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="detailModal">
+        <div class="modal-content" style="max-width: 80%; max-height: 90%;">
+            <div class="modal-header">
+                <span class="modal-title">病例详情</span>
+                <button class="modal-close" onclick="closeModal('detailModal')">&times;</button>
+            </div>
+            <div class="modal-body" style="overflow-y: auto; max-height: 70vh;">
+                <div id="caseDetailContent">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+        let currentPage = 1;
+        let selectedUids = [];
+
+        function loadCases(page = 1) {
+            currentPage = page;
+            const dlFilter = document.getElementById('dlFilter').value;
+            const svmFilter = document.getElementById('svmFilter').value;
+            const datasetFilter = document.getElementById('datasetFilter').value;
+            const search = document.getElementById('searchInput').value;
+
+            let url = `/get_cases?page=${page}`;
+            if (dlFilter) url += `&dl_prediction=${dlFilter}`;
+            if (svmFilter) url += `&svm_prediction=${svmFilter}`;
+            if (datasetFilter) url += `&dataset_source=${datasetFilter}`;
+            if (search) url += `&search=${encodeURIComponent(search)}`;
+
+            fetch(url)
+                .then(res => res.json())
+                .then(data => {
+                    renderCases(data.cases);
+                    renderPagination(data.total, data.page, data.total_pages);
+                    updateStats(data.cases);
+                })
+                .catch(err => {
+                    showToast('加载病例失败', 'error');
+                });
+        }
+
+        function renderCases(cases) {
+            const tbody = document.getElementById('casesTableBody');
+            if (cases.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="9" style="text-align: center; padding: 40px;">
+                            <i class="fas fa-inbox" style="font-size: 32px; color: var(--text-muted);"></i>
+                            <p style="margin-top: 10px; color: var(--text-secondary);">暂无病例记录</p>
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = cases.map(c => {
+                const dlBadgeClass = `badge-${c.dl_prediction.toLowerCase()}`;
+                const svmBadgeClass = `badge-${c.svm_prediction.toLowerCase()}`;
+                const dlConf = (c.dl_confidences[c.dl_prediction] * 100).toFixed(1);
+                const svmConf = (c.svm_confidences[c.svm_prediction] * 100).toFixed(1);
+                const time = new Date(c.upload_time).toLocaleString('zh-CN');
+
+                return `
+                    <tr>
+                        <td><input type="checkbox" class="case-checkbox" value="${c.uid}" onchange="toggleCaseSelect(this)"></td>
+                        <td><img src="${c.src_path}" style="width: 50px; height: 50px; object-fit: cover; border-radius: 4px;" onclick="viewCaseDetail('${c.uid}')"></td>
+                        <td style="max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${c.filename}</td>
+                        <td><span class="result-badge ${dlBadgeClass}">${c.dl_prediction}</span></td>
+                        <td><span class="result-badge ${svmBadgeClass}">${c.svm_prediction}</span></td>
+                        <td>
+                            <div>DL: <span class="color-dl">${dlConf}%</span></div>
+                            <div>SVM: <span class="color-dip">${svmConf}%</span></div>
+                        </td>
+                        <td>${c.dataset_source}</td>
+                        <td>${time}</td>
+                        <td class="action-cell">
+                            <button class="action-btn action-btn-view" onclick="viewCaseDetail('${c.uid}')"><i class="fas fa-eye"></i></button>
+                            <button class="action-btn action-btn-export" onclick="exportCase('${c.uid}')"><i class="fas fa-download"></i></button>
+                            <button class="action-btn action-btn-delete" onclick="deleteCase('${c.uid}')"><i class="fas fa-trash"></i></button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function renderPagination(total, page, totalPages) {
+            const pagination = document.getElementById('pagination');
+            if (totalPages <= 1) {
+                pagination.innerHTML = '';
+                return;
+            }
+
+            let html = `
+                <button class="page-btn ${page === 1 ? 'disabled' : ''}" onclick="loadCases(${page - 1})"><i class="fas fa-chevron-left"></i></button>
+            `;
+
+            for (let i = 1; i <= totalPages; i++) {
+                if (i === page) {
+                    html += `<button class="page-btn active">${i}</button>`;
+                } else if (i <= 3 || i >= totalPages - 2 || (i >= page - 1 && i <= page + 1)) {
+                    html += `<button class="page-btn" onclick="loadCases(${i})">${i}</button>`;
+                } else if (i === 4 && page > 5) {
+                    html += `<span style="color: var(--text-muted);">...</span>`;
+                } else if (i === totalPages - 3 && page < totalPages - 4) {
+                    html += `<span style="color: var(--text-muted);">...</span>`;
+                }
+            }
+
+            html += `
+                <button class="page-btn ${page === totalPages ? 'disabled' : ''}" onclick="loadCases(${page + 1})"><i class="fas fa-chevron-right"></i></button>
+            `;
+
+            pagination.innerHTML = html;
+        }
+
+        function updateStats(cases) {
+            document.getElementById('totalCount').textContent = cases.length;
+            document.getElementById('normalCount').textContent = cases.filter(c => c.dl_prediction === 'NORMAL').length;
+            document.getElementById('bacterialCount').textContent = cases.filter(c => c.dl_prediction === 'BACTERIAL').length;
+            document.getElementById('viralCount').textContent = cases.filter(c => c.dl_prediction === 'VIRAL').length;
+        }
+
+        function applyFilters() {
+            loadCases(1);
+        }
+
+        function handleSearch() {
+            if (event.key === 'Enter') {
+                loadCases(1);
+            }
+        }
+
+        function refreshCases() {
+            loadCases(currentPage);
+        }
+
+        function toggleSelectAll(checkbox) {
+            const checkboxes = document.querySelectorAll('.case-checkbox');
+            checkboxes.forEach(cb => {
+                cb.checked = checkbox.checked;
+                toggleCaseSelect(cb);
+            });
+        }
+
+        function selectAll() {
+            document.querySelectorAll('.case-checkbox').forEach(cb => {
+                cb.checked = true;
+                if (!selectedUids.includes(cb.value)) {
+                    selectedUids.push(cb.value);
+                }
+            });
+        }
+
+        function deselectAll() {
+            document.querySelectorAll('.case-checkbox').forEach(cb => cb.checked = false);
+            selectedUids = [];
+        }
+
+        function toggleCaseSelect(checkbox) {
+            if (checkbox.checked) {
+                if (!selectedUids.includes(checkbox.value)) {
+                    selectedUids.push(checkbox.value);
+                }
+            } else {
+                selectedUids = selectedUids.filter(uid => uid !== checkbox.value);
+            }
+        }
+
+        function viewCaseDetail(uid) {
+            fetch(`/get_case/${uid}`)
+                .then(res => res.json())
+                .then(data => {
+                    if (data.error) {
+                        showToast(data.error, 'error');
+                        return;
+                    }
+                    renderCaseDetail(data);
+                    document.getElementById('detailModal').classList.add('active');
+                });
+        }
+
+        function renderCaseDetail(caseData) {
+            const ts = new Date().getTime();
+            const content = document.getElementById('caseDetailContent');
+
+            content.innerHTML = `
+                <div class="row">
+                    <div class="col-1-2">
+                        <h4 style="margin-bottom: 15px; color: var(--text-primary);">诊断结果</h4>
+                        <div class="row" style="gap: 15px;">
+                            <div class="col card card-dl" style="padding: 15px;">
+                                <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 10px;">深度学习 ResNet50</p>
+                                <span class="result-badge badge-${caseData.dl_prediction.toLowerCase()}">${caseData.dl_prediction}</span>
+                                <div style="margin-top: 15px;">
+                                    ${['NORMAL', 'BACTERIAL', 'VIRAL'].map(type => `
+                                        <div style="margin-bottom: 5px;">
+                                            <div style="display: flex; justify-content: space-between; font-size: 12px;">
+                                                <span>${type}</span>
+                                                <span>${(caseData.dl_confidences[type] * 100).toFixed(2)}%</span>
+                                            </div>
+                                            <div style="height: 6px; background: #E8ECF0; border-radius: 3px;">
+                                                <div style="height: 100%; width: ${caseData.dl_confidences[type] * 100}%; background: ${type === 'NORMAL' ? 'var(--normal-green)' : type === 'BACTERIAL' ? 'var(--bacterial-orange)' : 'var(--viral-pink)'}; border-radius: 3px;"></div>
+                                            </div>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            </div>
+                            <div class="col card card-dip" style="padding: 15px;">
+                                <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 10px;">传统 DIP-SVM</p>
+                                <span class="result-badge badge-${caseData.svm_prediction.toLowerCase()}">${caseData.svm_prediction}</span>
+                                <div style="margin-top: 15px;">
+                                    ${['NORMAL', 'BACTERIAL', 'VIRAL'].map(type => `
+                                        <div style="margin-bottom: 5px;">
+                                            <div style="display: flex; justify-content: space-between; font-size: 12px;">
+                                                <span>${type}</span>
+                                                <span>${(caseData.svm_confidences[type] * 100).toFixed(2)}%</span>
+                                            </div>
+                                            <div style="height: 6px; background: #E8ECF0; border-radius: 3px;">
+                                                <div style="height: 100%; width: ${caseData.svm_confidences[type] * 100}%; background: ${type === 'NORMAL' ? 'var(--normal-green)' : type === 'BACTERIAL' ? 'var(--bacterial-orange)' : 'var(--viral-pink)'}; border-radius: 3px;"></div>
+                                            </div>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-1-2">
+                        <h4 style="margin-bottom: 15px; color: var(--text-primary);">病例信息</h4>
+                        <div style="font-size: 13px; color: var(--text-secondary);">
+                            <div style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border-light);">
+                                <span>文件名</span>
+                                <span style="color: var(--text-primary);">${caseData.filename}</span>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border-light);">
+                                <span>数据集来源</span>
+                                <span style="color: var(--text-primary);">${caseData.dataset_source}</span>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border-light);">
+                                <span>上传时间</span>
+                                <span style="color: var(--text-primary);">${new Date(caseData.upload_time).toLocaleString('zh-CN')}</span>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; padding: 8px 0;">
+                                <span>病例UID</span>
+                                <span style="color: var(--text-primary); font-family: monospace;">${caseData.uid}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div style="margin-top: 20px;">
+                    <h4 style="margin-bottom: 15px; color: var(--text-primary);">可视化图像</h4>
+                    <div class="row">
+                        <div class="col-1-4">
+                            <p style="font-size: 12px; color: var(--text-secondary); text-align: center; margin-bottom: 5px;">原图</p>
+                            <img src="${caseData.src_path}?t=${ts}" style="width: 100%; height: 200px; object-fit: contain; border-radius: 4px;" onclick="openImageModal(this.src)">
+                        </div>
+                        <div class="col-1-4">
+                            <p style="font-size: 12px; color: var(--text-secondary); text-align: center; margin-bottom: 5px;">增强</p>
+                            <img src="${caseData.dip_enhanced_path}?t=${ts}" style="width: 100%; height: 200px; object-fit: contain; border-radius: 4px;" onclick="openImageModal(this.src)">
+                        </div>
+                        <div class="col-1-4">
+                            <p style="font-size: 12px; color: var(--text-secondary); text-align: center; margin-bottom: 5px;">ROI</p>
+                            <img src="${caseData.dip_roi_path}?t=${ts}" style="width: 100%; height: 200px; object-fit: contain; border-radius: 4px;" onclick="openImageModal(this.src)">
+                        </div>
+                        <div class="col-1-4">
+                            <p style="font-size: 12px; color: var(--text-secondary); text-align: center; margin-bottom: 5px;">热力</p>
+                            <img src="${caseData.dl_viz_path}?t=${ts}" style="width: 100%; height: 200px; object-fit: contain; border-radius: 4px;" onclick="openImageModal(this.src)">
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function deleteCase(uid) {
+            if (!confirm('确定删除该病例？')) return;
+
+            fetch(`/delete_case/${uid}`, { method: 'DELETE' })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success) {
+                        showToast('删除成功', 'success');
+                        loadCases(currentPage);
+                    } else {
+                        showToast(data.error, 'error');
+                    }
+                });
+        }
+
+        function exportCase(uid) {
+            fetch('/export_excel', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ uids: [uid] })
+            })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.path) {
+                        window.open(data.path, '_blank');
+                        showToast('CSV导出成功', 'success');
+                    } else {
+                        showToast(data.error || '导出失败', 'error');
+                    }
+                })
+                .catch(() => showToast('导出失败', 'error'));
+        }
+
+        function batchExport() {
+            if (selectedUids.length === 0) {
+                showToast('请先选择病例', 'error');
+                return;
+            }
+
+            fetch('/export_excel', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ uids: selectedUids })
+            })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.path) {
+                        window.open(data.path, '_blank');
+                        showToast('CSV导出成功', 'success');
+                    } else {
+                        showToast(data.error || '导出失败', 'error');
+                    }
+                })
+                .catch(() => showToast('导出失败', 'error'));
+        }
+
+        function batchDelete() {
+            if (selectedUids.length === 0) {
+                showToast('请先选择病例', 'error');
+                return;
+            }
+            if (!confirm(`确定删除 ${selectedUids.length} 个病例？`)) return;
+
+            let deleted = 0;
+            selectedUids.forEach(uid => {
+                fetch(`/delete_case/${uid}`, { method: 'DELETE' })
+                    .then(() => {
+                        deleted++;
+                        if (deleted === selectedUids.length) {
+                            showToast(`已删除 ${deleted} 个病例`, 'success');
+                            selectedUids = [];
+                            loadCases(currentPage);
+                        }
+                    });
+            });
+        }
+
+        function exportAllCases() {
+            fetch('/export_excel', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ uids: [] })
+            })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.path) {
+                        window.open(data.path, '_blank');
+                        showToast('CSV导出成功', 'success');
+                    } else {
+                        showToast(data.error || '导出失败', 'error');
+                    }
+                })
+                .catch(() => showToast('导出失败', 'error'));
+        }
+
+        function openImageModal(src) {
+            document.getElementById('modalImage').src = src;
+            document.getElementById('imageModal').classList.add('active');
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+
+        function showToast(message, type) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = 'toast toast-' + type;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        loadCases();
+    </script>
+</body>
+
+</html>

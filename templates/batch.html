@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>小儿肺炎双轨诊断系统 - 批量诊断</title>
+    <link rel="stylesheet" href="/static/css/theme.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+
+<body data-theme="default">
+    <script>
+        const savedTheme = localStorage.getItem('pneumonia_theme');
+        if (savedTheme) {
+            document.body.setAttribute('data-theme', savedTheme);
+        }
+    </script>
+    <nav id="navbar">
+        <div class="nav-container">
+            <div class="nav-brand">
+                <i class="fas fa-heartbeat"></i>
+                <h1>小儿肺炎双轨诊断系统</h1>
+            </div>
+            <div class="nav-menu">
+                <div class="nav-item"><a href="/"><i class="fas fa-home"></i> 首页</a></div>
+                <div class="nav-item"><a href="/experiment"><i class="fas fa-flask"></i> 模型实验台</a></div>
+                <div class="nav-item"><a href="/cases"><i class="fas fa-folder-medical"></i> 病例资料库</a></div>
+                <div class="nav-item active"><a href="/batch"><i class="fas fa-layer-group"></i> 批量诊断</a></div>
+                <div class="nav-item"><a href="/config"><i class="fas fa-sliders-h"></i> 参数配置</a></div>
+                <div class="nav-item"><a href="/settings"><i class="fas fa-cog"></i> 系统设置</a></div>
+            </div>
+            <div class="nav-right">
+                <div class="nav-user">
+                    <img src="https://ui-avatars.com/api/?name=Doctor&background=rgba(255,255,255,0.2)&color=fff">
+                    <span>医生</span>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="page-container">
+        <div class="page-header">
+            <h2 class="page-title"><i class="fas fa-layer-group"></i> 批量诊断</h2>
+            <div style="font-size: 13px; color: var(--text-secondary);">支持多图批量上传与并行推理</div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title"><i class="fas fa-upload"></i> 批量上传区</h3>
+                <div style="display: flex; gap: 10px;">
+                    <button class="btn-primary" onclick="startBatchProcess()" id="startBtn">
+                        <i class="fas fa-play"></i> 开始推理
+                    </button>
+                    <button class="btn-secondary" onclick="clearUploads()">
+                        <i class="fas fa-trash"></i> 清空队列
+                    </button>
+                    <button class="btn-secondary" onclick="exportBatchResults()">
+                        <i class="fas fa-file-excel"></i> 导出Excel
+                    </button>
+                </div>
+            </div>
+
+            <div class="upload-zone" id="batchUploadZone" onclick="document.getElementById('batchFileInput').click()">
+                <div class="upload-icon"><i class="fas fa-images"></i></div>
+                <div class="upload-text">点击或拖拽上传多张胸片</div>
+                <div class="upload-hint">支持 JPG, PNG 格式，可多选</div>
+                <input type="file" id="batchFileInput" style="display:none;" accept=".jpg,.jpeg,.png" multiple
+                    onchange="handleBatchFileSelect(this)">
+            </div>
+
+            <div id="uploadedFiles" style="margin-top: 20px; display: none;">
+                <h4 style="font-size: 14px; color: var(--text-primary); margin-bottom: 15px;">已上传文件列表 (<span
+                        id="fileCount">0</span>)</h4>
+                <div class="thumb-grid" id="filesGrid">
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title"><i class="fas fa-chart-line"></i> 推理进度</h3>
+            </div>
+            <div style="display: flex; align-items: center; gap: 20px;">
+                <div style="flex: 1;">
+                    <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 8px;">
+                        <span>进度</span>
+                        <span id="progressText">0%</span>
+                    </div>
+                    <div class="progress-bar" style="height: 12px;">
+                        <div class="progress-fill" id="progressBar" style="width: 0%; background: var(--primary-blue);">
+                        </div>
+                    </div>
+                </div>
+                <div style="text-align: center;">
+                    <div style="font-size: 24px; font-weight: 700; color: var(--primary-blue);" id="processedCount">0
+                    </div>
+                    <div style="font-size: 12px; color: var(--text-secondary);">已处理</div>
+                </div>
+                <div style="text-align: center;">
+                    <div style="font-size: 24px; font-weight: 700; color: var(--text-muted);" id="totalCount">0</div>
+                    <div style="font-size: 12px; color: var(--text-secondary);">总数</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title"><i class="fas fa-image"></i> 热力图矩阵预览</h3>
+                <div style="font-size: 12px; color: var(--text-secondary);;">点击图片可放大查看</div>
+            </div>
+            <div id="heatmapGrid"
+                style="min-height: 150px; display: flex; align-items: center; justify-content: center; padding: 10px 0;">
+                <div style="text-align: center; color: var(--text-muted);">
+                    <i class="fas fa-image" style="font-size: 48px;"></i>
+                    <p style="margin-top: 10px;">推理完成后显示热力图</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-2">
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title"><i class="fas fa-list-alt"></i> 诊断结果列表</h3>
+                    </div>
+                    <div style="max-height: 400px; overflow: auto;">
+                        <table class="data-table" style="min-width: 700px;">
+                            <thead>
+                                <tr>
+                                    <th>缩略图</th>
+                                    <th>文件名</th>
+                                    <th>DL诊断</th>
+                                    <th>SVM诊断</th>
+                                    <th>DL置信度</th>
+                                    <th>SVM置信度</th>
+                                </tr>
+                            </thead>
+                            <tbody id="resultsTableBody">
+                                <tr>
+                                    <td colspan="6" style="text-align: center; padding: 40px;">
+                                        <i class="fas fa-inbox" style="font-size: 32px; color: var(--text-muted);"></i>
+                                        <p style="margin-top: 10px; color: var(--text-secondary);">上传文件后开始推理</p>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="col">
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title"><i class="fas fa-chart-pie"></i> 统计汇总</h3>
+                    </div>
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-value" id="statTotal">0</div>
+                            <div class="stat-label">总病例</div>
+                        </div>
+                        <div class="stat-card" style="border-top: 4px solid var(--normal-green);">
+                            <div class="stat-value" style="color: var(--normal-green);" id="statNormal">0</div>
+                            <div class="stat-label">正常</div>
+                        </div>
+                        <div class="stat-card" style="border-top: 4px solid var(--bacterial-orange);">
+                            <div class="stat-value" style="color: var(--bacterial-orange);" id="statBacterial">0</div>
+                            <div class="stat-label">细菌性肺炎</div>
+                        </div>
+                        <div class="stat-card" style="border-top: 4px solid var(--viral-pink);">
+                            <div class="stat-value" style="color: var(--viral-pink);" id="statViral">0</div>
+                            <div class="stat-label">病毒性肺炎</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="bottom-bar">
+        <button class="btn-primary" onclick="startBatchProcess()" id="bottomStartBtn">
+            <i class="fas fa-play"></i> 开始推理
+        </button>
+        <button class="btn-primary" onclick="exportBatchResults()">
+            <i class="fas fa-file-excel"></i> 导出Excel
+        </button>
+        <button class="btn-secondary" onclick="clearUploads()">
+            <i class="fas fa-trash"></i> 清空队列
+        </button>
+    </div>
+
+    <div class="modal-overlay" id="imageModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <span class="modal-title">图像预览</span>
+                <button class="modal-close" onclick="closeModal('imageModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <img id="modalImage" src="">
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+        let uploadedFiles = [];
+        let batchResults = [];
+        let isProcessing = false;
+
+        // 页面切换时警告
+        window.addEventListener('beforeunload', function (e) {
+            if (isProcessing) {
+                e.preventDefault();
+                e.returnValue = '批量诊断正在进行中，离开页面将中断处理，确定要离开吗？';
+                return e.returnValue;
+            }
+        });
+
+        // 恢复之前的文件列表
+        try {
+            const savedFiles = sessionStorage.getItem('batch_pending_files');
+            if (savedFiles) {
+                sessionStorage.removeItem('batch_pending_files');
+            }
+        } catch (e) { }
+
+        function handleBatchFileSelect(input) {
+            if (input.files && input.files.length > 0) {
+                Array.from(input.files).forEach(file => {
+                    if (!uploadedFiles.find(f => f.name === file.name)) {
+                        uploadedFiles.push(file);
+                    }
+                });
+                renderUploadedFiles();
+            }
+        }
+
+        function renderUploadedFiles() {
+            const grid = document.getElementById('filesGrid');
+            const count = document.getElementById('fileCount');
+
+            count.textContent = uploadedFiles.length;
+            document.getElementById('totalCount').textContent = uploadedFiles.length;
+            document.getElementById('uploadedFiles').style.display = 'block';
+
+            grid.innerHTML = uploadedFiles.map((file, index) => {
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    document.getElementById(`thumb-${index}`).src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+
+                return `
+                    <div class="thumb-item">
+                        <img id="thumb-${index}" src="" style="width: 100%; height: 100%; object-fit: cover;">
+                        <div class="thumb-overlay">${file.name}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function clearUploads() {
+            uploadedFiles = [];
+            batchResults = [];
+            document.getElementById('uploadedFiles').style.display = 'none';
+            document.getElementById('filesGrid').innerHTML = '';
+            document.getElementById('fileCount').textContent = '0';
+            document.getElementById('totalCount').textContent = '0';
+            document.getElementById('processedCount').textContent = '0';
+            document.getElementById('progressText').textContent = '0%';
+            document.getElementById('progressBar').style.width = '0%';
+            document.getElementById('resultsTableBody').innerHTML = `
+                <tr>
+                    <td colspan="6" style="text-align: center; padding: 40px;">
+                        <i class="fas fa-inbox" style="font-size: 32px; color: var(--text-muted);"></i>
+                        <p style="margin-top: 10px; color: var(--text-secondary);">上传文件后开始推理</p>
+                    </td>
+                </tr>
+            `;
+            document.getElementById('heatmapGrid').innerHTML = `
+                <div style="text-align: center; color: var(--text-muted);">
+                    <i class="fas fa-image" style="font-size: 48px;"></i>
+                    <p style="margin-top: 10px;">推理完成后显示热力图</p>
+                </div>
+            `;
+            updateStats();
+        }
+
+        function startBatchProcess() {
+            if (uploadedFiles.length === 0) {
+                showToast('请先上传文件', 'error');
+                return;
+            }
+            if (isProcessing) {
+                showToast('正在处理中，请等待', 'info');
+                return;
+            }
+
+            isProcessing = true;
+            const btn = document.getElementById('startBtn');
+            const bottomBtn = document.getElementById('bottomStartBtn');
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 处理中...';
+            btn.disabled = true;
+            if (bottomBtn) {
+                bottomBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 处理中...';
+                bottomBtn.disabled = true;
+            }
+
+            document.getElementById('totalCount').textContent = uploadedFiles.length;
+            document.getElementById('processedCount').textContent = '0';
+            document.getElementById('progressText').textContent = '0%';
+            document.getElementById('progressBar').style.width = '0%';
+            document.getElementById('resultsTableBody').innerHTML = '';
+            batchResults = [];
+
+            const formData = new FormData();
+            uploadedFiles.forEach(file => {
+                formData.append('files[]', file);
+            });
+
+            fetch('/batch_process', { method: 'POST', body: formData })
+                .then(response => response.json())
+                .then(data => {
+                    isProcessing = false;
+                    btn.innerHTML = '<i class="fas fa-play"></i> 开始推理';
+                    btn.disabled = false;
+                    if (bottomBtn) {
+                        bottomBtn.innerHTML = '<i class="fas fa-play"></i> 开始推理';
+                        bottomBtn.disabled = false;
+                    }
+
+                    if (data.results) {
+                        let processed = 0;
+                        data.results.forEach((result, index) => {
+                            setTimeout(() => {
+                                if (result.error) {
+                                    appendErrorRow(result);
+                                } else {
+                                    batchResults.push(result);
+                                    appendResultRow(result);
+                                }
+                                processed++;
+                                document.getElementById('processedCount').textContent = processed;
+                                document.getElementById('progressText').textContent = Math.round(processed / data.total * 100) + '%';
+                                document.getElementById('progressBar').style.width = processed / data.total * 100 + '%';
+                            }, index * 100);
+                        });
+
+                        setTimeout(() => {
+                            updateStats();
+                            renderHeatmaps();
+                            showToast('批量诊断完成', 'success');
+                        }, data.results.length * 100 + 500);
+                    }
+                })
+                .catch(err => {
+                    isProcessing = false;
+                    btn.innerHTML = '<i class="fas fa-play"></i> 开始推理';
+                    btn.disabled = false;
+                    if (bottomBtn) {
+                        bottomBtn.innerHTML = '<i class="fas fa-play"></i> 开始推理';
+                        bottomBtn.disabled = false;
+                    }
+                    showToast('批量诊断失败: ' + err.message, 'error');
+                });
+        }
+
+        function handleSSEMessage(data) {
+            if (data.type === 'progress') {
+                document.getElementById('processedCount').textContent = data.current;
+                document.getElementById('progressText').textContent = data.percent + '%';
+                document.getElementById('progressBar').style.width = data.percent + '%';
+            } else if (data.type === 'result') {
+                batchResults.push(data.item);
+                appendResultRow(data.item);
+                document.getElementById('processedCount').textContent = data.current;
+                document.getElementById('progressText').textContent = data.percent + '%';
+                document.getElementById('progressBar').style.width = data.percent + '%';
+            } else if (data.type === 'error') {
+                batchResults.push(data.item);
+                appendErrorRow(data.item);
+                document.getElementById('processedCount').textContent = data.current;
+                document.getElementById('progressText').textContent = data.percent + '%';
+                document.getElementById('progressBar').style.width = data.percent + '%';
+            } else if (data.type === 'complete') {
+                document.getElementById('processedCount').textContent = data.total;
+                document.getElementById('progressText').textContent = '100%';
+                document.getElementById('progressBar').style.width = '100%';
+                renderHeatmaps();
+                updateStats();
+            }
+        }
+
+        function appendResultRow(result) {
+            const tbody = document.getElementById('resultsTableBody');
+            if (tbody.querySelector('td[colspan]')) {
+                tbody.innerHTML = '';
+            }
+            const dlBadgeClass = `badge-${result.dl_prediction.toLowerCase()}`;
+            const svmBadgeClass = `badge-${result.svm_prediction.toLowerCase()}`;
+            const dlConf = (result.dl_confidences[result.dl_prediction] * 100).toFixed(1);
+            const svmConf = (result.svm_confidences[result.svm_prediction] * 100).toFixed(1);
+
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td><img src="${result.p_dl_viz}" style="width: 50px; height: 50px; object-fit: cover; border-radius: 4px; cursor: pointer;" onclick="openImageModal('${result.p_dl_viz}')"></td>
+                <td style="max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${result.filename}</td>
+                <td><span class="result-badge ${dlBadgeClass}">${result.dl_prediction}</span></td>
+                <td><span class="result-badge ${svmBadgeClass}">${result.svm_prediction}</span></td>
+                <td><span class="color-dl">${dlConf}%</span></td>
+                <td><span class="color-dip">${svmConf}%</span></td>
+            `;
+            row.style.animation = 'fadeIn 0.3s ease-out';
+            tbody.appendChild(row);
+        }
+
+        function appendErrorRow(result) {
+            const tbody = document.getElementById('resultsTableBody');
+            if (tbody.querySelector('td[colspan]')) {
+                tbody.innerHTML = '';
+            }
+            const row = document.createElement('tr');
+            row.innerHTML = `<td colspan="6" style="color: var(--warning-red);">${result.filename}: ${result.error}</td>`;
+            row.style.animation = 'fadeIn 0.3s ease-out';
+            tbody.appendChild(row);
+        }
+
+        function renderResults() {
+            const tbody = document.getElementById('resultsTableBody');
+
+            tbody.innerHTML = batchResults.map((result, index) => {
+                if (result.error) {
+                    return `
+                        <tr>
+                            <td colspan="6" style="color: var(--warning-red);">
+                                ${result.filename}: ${result.error}
+                            </td>
+                        </tr>
+                    `;
+                }
+
+                const dlBadgeClass = `badge-${result.dl_prediction.toLowerCase()}`;
+                const svmBadgeClass = `badge-${result.svm_prediction.toLowerCase()}`;
+                const dlConf = (result.dl_confidences[result.dl_prediction] * 100).toFixed(1);
+                const svmConf = (result.svm_confidences[result.svm_prediction] * 100).toFixed(1);
+
+                return `
+                    <tr>
+                        <td><img src="${result.p_dl_viz}" style="width: 50px; height: 50px; object-fit: cover; border-radius: 4px;" onclick="openImageModal('${result.p_dl_viz}')"></td>
+                        <td style="max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${result.filename}</td>
+                        <td><span class="result-badge ${dlBadgeClass}">${result.dl_prediction}</span></td>
+                        <td><span class="result-badge ${svmBadgeClass}">${result.svm_prediction}</span></td>
+                        <td><span class="color-dl">${dlConf}%</span></td>
+                        <td><span class="color-dip">${svmConf}%</span></td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function renderHeatmaps() {
+            const grid = document.getElementById('heatmapGrid');
+            const validResults = batchResults.filter(r => !r.error);
+
+            if (validResults.length === 0) {
+                grid.innerHTML = `
+                    <div style="text-align: center; color: var(--text-muted);">
+                        <i class="fas fa-exclamation-triangle" style="font-size: 32px;"></i>
+                        <p style="margin-top: 10px;">没有成功的诊断结果</p>
+                    </div>
+                `;
+                return;
+            }
+
+            function fmtPath(p) {
+                if (!p) return '';
+                return p.replace(/^\.\//, '/');
+            }
+
+            grid.innerHTML = `
+                <div class="thumb-grid">
+                    ${validResults.map(result => `
+                        <div class="thumb-item" style="aspect-ratio: 4/3;">
+                            <img src="${fmtPath(result.p_dl_viz)}" style="width: 100%; height: 100%; object-fit: cover;" onclick="openImageModal('${fmtPath(result.p_dl_viz)}')">
+                            <div class="thumb-overlay">${result.dl_prediction}</div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        function updateStats() {
+            const validResults = batchResults.filter(r => !r.error);
+            document.getElementById('statTotal').textContent = validResults.length;
+            document.getElementById('statNormal').textContent = validResults.filter(r => r.dl_prediction === 'NORMAL').length;
+            document.getElementById('statBacterial').textContent = validResults.filter(r => r.dl_prediction === 'BACTERIAL').length;
+            document.getElementById('statViral').textContent = validResults.filter(r => r.dl_prediction === 'VIRAL').length;
+        }
+
+        function exportBatchResults() {
+            const validResults = batchResults.filter(r => !r.error && r.uid);
+            if (validResults.length === 0) {
+                showToast('没有可导出的数据', 'error');
+                return;
+            }
+
+            const uids = validResults.map(r => r.uid);
+            fetch('/export_excel', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ uids })
+            })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.path) {
+                        window.open(data.path, '_blank');
+                        showToast('导出成功', 'success');
+                    } else {
+                        showToast('导出失败', 'error');
+                    }
+                })
+                .catch(() => showToast('导出失败', 'error'));
+        }
+
+        function openImageModal(src) {
+            document.getElementById('modalImage').src = src;
+            document.getElementById('imageModal').classList.add('active');
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+
+        function showToast(message, type) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = 'toast toast-' + type;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        document.getElementById('batchUploadZone').addEventListener('dragover', (e) => {
+            e.preventDefault();
+            document.getElementById('batchUploadZone').classList.add('dragover');
+        });
+
+        document.getElementById('batchUploadZone').addEventListener('dragleave', () => {
+            document.getElementById('batchUploadZone').classList.remove('dragover');
+        });
+
+        document.getElementById('batchUploadZone').addEventListener('drop', (e) => {
+            e.preventDefault();
+            document.getElementById('batchUploadZone').classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                document.getElementById('batchFileInput').files = files;
+                handleBatchFileSelect(document.getElementById('batchFileInput'));
+            }
+        });
+    </script>
+</body>
+
+</html>

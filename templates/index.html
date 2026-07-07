@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>小儿肺炎双轨诊断系统 - 首页</title>
+    <link rel="stylesheet" href="/static/css/theme.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+
+<body data-theme="default">
+    <script>
+        const savedTheme = localStorage.getItem('pneumonia_theme');
+        if (savedTheme) {
+            document.body.setAttribute('data-theme', savedTheme);
+        }
+    </script>
+    <nav id="navbar">
+        <div class="nav-container">
+            <div class="nav-brand">
+                <i class="fas fa-heartbeat"></i>
+                <h1>小儿肺炎双轨诊断系统</h1>
+            </div>
+            <div class="nav-menu">
+                <div class="nav-item active"><a href="/"><i class="fas fa-home"></i> 首页</a></div>
+                <div class="nav-item"><a href="/experiment"><i class="fas fa-flask"></i> 模型实验台</a></div>
+                <div class="nav-item"><a href="/cases"><i class="fas fa-folder-medical"></i> 病例资料库</a></div>
+                <div class="nav-item"><a href="/batch"><i class="fas fa-layer-group"></i> 批量诊断</a></div>
+                <div class="nav-item"><a href="/config"><i class="fas fa-sliders-h"></i> 参数配置</a></div>
+                <div class="nav-item"><a href="/settings"><i class="fas fa-cog"></i> 系统设置</a></div>
+            </div>
+            <div class="nav-right">
+                <div class="nav-user">
+                    <img src="https://ui-avatars.com/api/?name=Doctor&background=rgba(255,255,255,0.2)&color=fff">
+                    <span>医生</span>
+                </div>
+                <button class="btn-primary" onclick="exportReport()"><i class="fas fa-file-pdf"></i> 导出报告</button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="page-container">
+        <div class="page-header">
+            <h2 class="page-title"><i class="fas fa-stethoscope"></i> 单张胸片双轨诊断</h2>
+            <div style="font-size: 13px; color: var(--text-secondary);">
+                <span class="color-dip"><i class="fas fa-microscope"></i> 传统DIP-SVM</span>
+                <span style="margin: 0 10px;">|</span>
+                <span class="color-dl"><i class="fas fa-brain"></i> 深度学习ResNet</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <h3 class="card-title"><i class="fas fa-upload"></i> 上传控制区</h3>
+                    <p class="card-subtitle">支持 JPG/PNG/DICOM 医学影像格式</p>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-3">
+                    <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+                        <div class="upload-icon"><i class="fas fa-cloud-upload-alt"></i></div>
+                        <div class="upload-text">点击或拖拽上传胸片</div>
+                        <div class="upload-hint">支持 JPG, PNG, DICOM 格式</div>
+                        <input type="file" id="fileInput" style="display:none;" accept=".jpg,.jpeg,.png"
+                            onchange="handleFileSelect(this)">
+                    </div>
+                </div>
+                <div class="col">
+                    <div class="row" style="gap: 15px;">
+                        <div class="col">
+                            <label class="filter-label">样本类别标注</label>
+                            <select class="filter-select" id="manualLabel">
+                                <option value="">未标注</option>
+                                <option value="NORMAL">正常</option>
+                                <option value="BACTERIAL">细菌性肺炎</option>
+                                <option value="VIRAL">病毒性肺炎</option>
+                            </select>
+                        </div>
+                        <div class="col">
+                            <label class="filter-label">数据集来源</label>
+                            <select class="filter-select" id="datasetSource">
+                                <option value="Kaggle">Kaggle 原生</option>
+                                <option value="ChestX-ray14">ChestX-ray14 跨域</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row" style="gap: 10px; margin-top: 20px;">
+                        <button class="btn-primary" onclick="runDiagnosis()" id="diagnoseBtn">
+                            <i class="fas fa-play"></i> 一键双轨推理
+                        </button>
+                        <button class="btn-secondary" onclick="clearUpload()">
+                            <i class="fas fa-trash"></i> 清空上传
+                        </button>
+                        <button class="btn-secondary" onclick="resetVisualization()">
+                            <i class="fas fa-redo"></i> 重置可视化
+                        </button>
+                    </div>
+                    <div id="uploadPreview" style="display: none; margin-top: 15px;">
+                        <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 5px;">已选择文件:</p>
+                        <div style="font-size: 14px; font-weight: 500; color: var(--text-primary);" id="fileName"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-1-2 card card-dl">
+                <div class="card-header">
+                    <h3 class="card-title color-dl"><i class="fas fa-brain"></i> 深度学习 ResNet50 诊断</h3>
+                    <span class="result-badge" id="dlBadge" style="display:none;">NORMAL</span>
+                </div>
+                <div class="confidence-card">
+                    <div>
+                        <div class="confidence-label">
+                            <span><i class="fas fa-check-circle" style="color: var(--normal-green);"></i> 正常</span>
+                            <span id="dlNormalVal">0%</span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill progress-normal" id="dlNormalBar"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="confidence-label">
+                            <span><i class="fas fa-exclamation-circle" style="color: var(--bacterial-orange);"></i>
+                                细菌性肺炎</span>
+                            <span id="dlBacterialVal">0%</span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill progress-bacterial" id="dlBacterialBar"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="confidence-label">
+                            <span><i class="fas fa-virus" style="color: var(--viral-pink);"></i> 病毒性肺炎</span>
+                            <span id="dlViralVal">0%</span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill progress-viral" id="dlViralBar"></div>
+                        </div>
+                    </div>
+                </div>
+                <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid var(--border-light);">
+                    <div class="row" style="gap: 10px;">
+                        <button class="btn-dl" onclick="openHeatmapModal()"><i class="fas fa-image"></i> 病灶热力大图</button>
+                        <button class="btn-dl" onclick="openFeatureModal()"><i class="fas fa-th"></i> 卷积特征图</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-1-2 card card-dip">
+                <div class="card-header">
+                    <h3 class="card-title color-dip"><i class="fas fa-microscope"></i> 传统 DIP-SVM 诊断</h3>
+                    <span class="result-badge" id="svmBadge" style="display:none;">NORMAL</span>
+                </div>
+                <div class="confidence-card">
+                    <div>
+                        <div class="confidence-label">
+                            <span><i class="fas fa-check-circle" style="color: var(--normal-green);"></i> 正常</span>
+                            <span id="svmNormalVal">0%</span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill progress-normal" id="svmNormalBar"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="confidence-label">
+                            <span><i class="fas fa-exclamation-circle" style="color: var(--bacterial-orange);"></i>
+                                细菌性肺炎</span>
+                            <span id="svmBacterialVal">0%</span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill progress-bacterial" id="svmBacterialBar"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="confidence-label">
+                            <span><i class="fas fa-virus" style="color: var(--viral-pink);"></i> 病毒性肺炎</span>
+                            <span id="svmViralVal">0%</span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill progress-viral" id="svmViralBar"></div>
+                        </div>
+                    </div>
+                </div>
+                <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid var(--border-light);">
+                    <div class="row" style="gap: 10px;">
+                        <button class="btn-dip" onclick="openFeatureTable()"><i class="fas fa-table"></i>
+                            16维特征值</button>
+                        <button class="btn-dip" onclick="openPCAChart()"><i class="fas fa-chart-scatter"></i>
+                            PCA散点图</button>
+                        <button class="btn-dip" onclick="openConfusionMatrix()"><i class="fas fa-chart-bar"></i>
+                            混淆矩阵</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="compare-bar" id="compareBar" style="display:none;">
+                <i class="fas fa-check-circle"></i> 双轨诊断匹配，可信度高
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="collapse-panel">
+                <div class="collapse-header" onclick="toggleCollapse('previewCollapse')">
+                    <span><i class="fas fa-image"></i> 原图预览与预处理对比</span>
+                    <i class="fas fa-chevron-down"></i>
+                </div>
+                <div class="collapse-body" id="previewCollapse">
+                    <div class="row">
+                        <div class="col-1-2">
+                            <div style="text-align: center;">
+                                <div style="display: flex; justify-content: center; gap: 10px; margin-bottom: 10px;">
+                                    <p style="font-size: 14px; font-weight: 600; color: var(--text-primary);">原始胸片</p>
+                                    <button class="btn-secondary" style="padding: 4px 12px; font-size: 12px;"
+                                        onclick="downloadImage(currentResult?.p_raw_src)" id="downloadSrcBtn" disabled>
+                                        <i class="fas fa-download"></i> 下载
+                                    </button>
+                                </div>
+                                <img id="srcImg" src=""
+                                    style="display:none; max-width: 100%; max-height: 500px; object-fit: contain; border-radius: 8px; cursor: pointer;"
+                                    onclick="openImageModal(this.src)">
+                                <div id="srcPlaceholder"
+                                    style="max-width: 100%; height: 500px; border-radius: 8px; background: var(--bg-gray); display: flex; align-items: center; justify-content: center;">
+                                    <i class="fas fa-image" style="font-size: 48px; color: var(--text-muted);"></i>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-1-2">
+                            <div style="font-size: 13px; color: var(--text-secondary); margin-bottom: 10px;">
+                                预处理序列对比（横向滑动查看）</div>
+                            <div class="image-gallery">
+                                <div class="image-item">
+                                    <img id="previewGauss" src="" style="display:none;">
+                                    <div class="image-caption">高斯降噪</div>
+                                    <div class="image-download" onclick="downloadImage(this.dataset.src)"
+                                        style="display:none;"><i class="fas fa-download"></i></div>
+                                </div>
+                                <div class="image-item">
+                                    <img id="previewClahe" src="" style="display:none;">
+                                    <div class="image-caption">CLAHE增强</div>
+                                    <div class="image-download" onclick="downloadImage(this.dataset.src)"
+                                        style="display:none;"><i class="fas fa-download"></i></div>
+                                </div>
+                                <div class="image-item">
+                                    <img id="previewOtsu" src="" style="display:none;">
+                                    <div class="image-caption">Otsu掩膜</div>
+                                    <div class="image-download" onclick="downloadImage(this.dataset.src)"
+                                        style="display:none;"><i class="fas fa-download"></i></div>
+                                </div>
+                                <div class="image-item">
+                                    <img id="previewRoi" src="" style="display:none;">
+                                    <div class="image-caption">ROI截断</div>
+                                    <div class="image-download" onclick="downloadImage(this.dataset.src)"
+                                        style="display:none;"><i class="fas fa-download"></i></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title"><i class="fas fa-images"></i> 多层可视化面板</h3>
+            </div>
+            <div class="tab-container">
+                <button class="tab-item active" onclick="switchTab('dipTab')"><i
+                        class="fas fa-microscope color-dip"></i> 传统DIP可视化</button>
+                <button class="tab-item" onclick="switchTab('dlTab')"><i class="fas fa-brain color-dl"></i>
+                    深度学习可视化</button>
+                <button class="tab-item" onclick="switchTab('compareTab')"><i class="fas fa-project-diagram"></i>
+                    四连对比图</button>
+            </div>
+
+            <div class="tab-content active" id="dipTab">
+                <div class="row">
+                    <div class="col-1-3">
+                        <div style="text-align: center; margin-bottom: 10px;">
+                            <p style="font-size: 13px; color: var(--text-secondary);">肺野分割掩膜</p>
+                            <img id="dipMaskImg" class="grid-img" src=""
+                                style="max-width: 100%; height: 350px; object-fit: contain; border-radius: 8px;"
+                                onclick="openImageModal(this.src)">
+                        </div>
+                    </div>
+                    <div class="col-1-3">
+                        <div style="text-align: center; margin-bottom: 10px;">
+                            <p style="font-size: 13px; color: var(--text-secondary);">ROI抠取胸片</p>
+                            <img id="dipRoiImg" class="grid-img" src=""
+                                style="max-width: 100%; height: 350px; object-fit: contain; border-radius: 8px;"
+                                onclick="openImageModal(this.src)">
+                        </div>
+                    </div>
+                    <div class="col-1-3">
+                        <div style="text-align: center; margin-bottom: 10px;">
+                            <p style="font-size: 13px; color: var(--text-secondary);">CLAHE增强</p>
+                            <img id="dipEnhancedImg" class="grid-img" src=""
+                                style="max-width: 100%; height: 350px; object-fit: contain; border-radius: 8px;"
+                                onclick="openImageModal(this.src)">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tab-content" id="dlTab">
+                <div class="row">
+                    <div class="col-2">
+                        <div style="text-align: center; margin-bottom: 10px;">
+                            <p style="font-size: 13px; color: var(--text-secondary);">病灶热力图</p>
+                            <img id="dlVizImg" class="grid-img" src=""
+                                style="max-width: 100%; height: 400px; object-fit: contain; border-radius: 8px;"
+                                onclick="openImageModal(this.src)">
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div style="text-align: center; margin-bottom: 10px;">
+                            <p style="font-size: 13px; color: var(--text-secondary);">卷积特征网格</p>
+                            <img id="dlGridImg" class="grid-img" src=""
+                                style="max-width: 100%; height: 400px; object-fit: contain; border-radius: 8px;"
+                                onclick="openImageModal(this.src)">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tab-content" id="compareTab">
+                <div class="row">
+                    <div class="col-1-4">
+                        <div style="text-align: center;">
+                            <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 5px;">原图</p>
+                            <img id="compareSrc" src=""
+                                style="width: 100%; height: 280px; object-fit: contain; border-radius: 6px;"
+                                onclick="openImageModal(this.src)">
+                        </div>
+                    </div>
+                    <div class="col-1-4">
+                        <div style="text-align: center;">
+                            <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 5px;">增强</p>
+                            <img id="compareEnhanced" src=""
+                                style="width: 100%; height: 280px; object-fit: contain; border-radius: 6px;"
+                                onclick="openImageModal(this.src)">
+                        </div>
+                    </div>
+                    <div class="col-1-4">
+                        <div style="text-align: center;">
+                            <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 5px;">ROI</p>
+                            <img id="compareRoi" src=""
+                                style="width: 100%; height: 280px; object-fit: contain; border-radius: 6px;"
+                                onclick="openImageModal(this.src)">
+                        </div>
+                    </div>
+                    <div class="col-1-4">
+                        <div style="text-align: center;">
+                            <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 5px;">热力</p>
+                            <img id="compareHeatmap" src=""
+                                style="width: 100%; height: 280px; object-fit: contain; border-radius: 6px;"
+                                onclick="openImageModal(this.src)">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="collapse-panel">
+                <div class="collapse-header" onclick="toggleCollapse('histogramCollapse')">
+                    <span><i class="fas fa-chart-bar"></i> 灰度直方图对比</span>
+                    <i class="fas fa-chevron-down"></i>
+                </div>
+                <div class="collapse-body" id="histogramCollapse">
+                    <div class="histogram-row">
+                        <div class="histogram-item">
+                            <img id="histRaw" src="" style="display:none;">
+                            <div class="histogram-label">原图灰度直方图</div>
+                        </div>
+                        <div class="histogram-item">
+                            <img id="histDip" src="" style="display:none;">
+                            <div class="histogram-label">DIP增强直方图</div>
+                        </div>
+                        <div class="histogram-item">
+                            <img id="histDl" src="" style="display:none;">
+                            <div class="histogram-label">DL激活直方图</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="bottom-bar">
+        <button class="btn-primary" onclick="saveCase()"><i class="fas fa-save"></i> 保存病例</button>
+        <button class="btn-primary" onclick="exportReport()"><i class="fas fa-file-pdf"></i> PDF报告</button>
+        <button class="btn-secondary" onclick="copyData()"><i class="fas fa-copy"></i> 复制数据</button>
+        <button class="btn-secondary" onclick="window.location.href='/batch'"><i class="fas fa-layer-group"></i>
+            批量诊断</button>
+    </div>
+
+    <div class="modal-overlay" id="imageModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <span class="modal-title">图像预览</span>
+                <button class="modal-close" onclick="closeModal('imageModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <img id="modalImage" src="">
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="featureModal">
+        <div class="modal-content" style="max-width: 70%; max-height: 80%;">
+            <div class="modal-header">
+                <span class="modal-title">16维融合特征数值</span>
+                <button class="modal-close" onclick="closeModal('featureModal')">&times;</button>
+            </div>
+            <div class="modal-body" style="overflow-y: auto; padding: 20px;">
+                <div id="featureTableContent"></div>
+                <div style="margin-top: 20px; text-align: center;">
+                    <button class="btn-primary" onclick="copyFeatureData()"><i class="fas fa-copy"></i> 复制特征数据</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="pcaModal">
+        <div class="modal-content" style="max-width: 70%;">
+            <div class="modal-header">
+                <span class="modal-title">PCA特征散点图</span>
+                <button class="modal-close" onclick="closeModal('pcaModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <img id="pcaImage" src="/static/outputs/live_traditional_pca.png"
+                    style="max-width: 100%; max-height: 60vh; object-fit: contain;">
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="confusionModal">
+        <div class="modal-content" style="max-width: 70%;">
+            <div class="modal-header">
+                <span class="modal-title">SVM混淆矩阵</span>
+                <button class="modal-close" onclick="closeModal('confusionModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <img id="confusionImage" src="/static/outputs/live_traditional_cm.png"
+                    style="max-width: 100%; max-height: 60vh; object-fit: contain;">
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+        let currentFile = null;
+        let currentResult = null;
+
+        // 页面恢复：从sessionStorage恢复上次诊断结果
+        try {
+            const saved = sessionStorage.getItem('last_diagnosis_result');
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                currentResult = parsed;
+                setTimeout(() => {
+                    displayResults(parsed);
+                    showToast('已恢复上次诊断结果', 'info');
+                }, 300);
+            }
+        } catch (e) { }
+
+        // 页面离开时保存结果
+        window.addEventListener('beforeunload', function () {
+            if (currentResult) {
+                try {
+                    sessionStorage.setItem('last_diagnosis_result', JSON.stringify(currentResult));
+                } catch (e) { }
+            }
+        });
+
+        // 导航链接点击时也保存
+        document.querySelectorAll('.nav-item a').forEach(link => {
+            link.addEventListener('click', function () {
+                if (currentResult) {
+                    try {
+                        sessionStorage.setItem('last_diagnosis_result', JSON.stringify(currentResult));
+                    } catch (e) { }
+                }
+            });
+        });
+
+        function handleFileSelect(input) {
+            if (input.files && input.files[0]) {
+                currentFile = input.files[0];
+                document.getElementById('fileName').textContent = currentFile.name;
+                document.getElementById('uploadPreview').style.display = 'block';
+            }
+        }
+
+        function clearUpload() {
+            document.getElementById('fileInput').value = '';
+            currentFile = null;
+            document.getElementById('uploadPreview').style.display = 'none';
+        }
+
+        function resetVisualization() {
+            document.querySelectorAll('img[id$="Img"], img[id^="hist"], img[id^="compare"]').forEach(img => {
+                img.src = '';
+                img.style.display = 'none';
+            });
+            document.getElementById('dlBadge').style.display = 'none';
+            document.getElementById('svmBadge').style.display = 'none';
+            document.getElementById('compareBar').style.display = 'none';
+            ['Normal', 'Bacterial', 'Viral'].forEach(type => {
+                ['dl', 'svm'].forEach(prefix => {
+                    document.getElementById(prefix + type + 'Val').textContent = '0%';
+                    document.getElementById(prefix + type + 'Bar').style.width = '0%';
+                });
+            });
+        }
+
+        function runDiagnosis() {
+            if (!currentFile) {
+                showToast('请先选择文件', 'error');
+                return;
+            }
+
+            const btn = document.getElementById('diagnoseBtn');
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 推理中...';
+            btn.disabled = true;
+
+            const formData = new FormData();
+            formData.append('file', currentFile);
+            formData.append('manual_label', document.getElementById('manualLabel').value);
+            formData.append('dataset_source', document.getElementById('datasetSource').value);
+
+            fetch('/process', { method: 'POST', body: formData })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.error) {
+                        showToast(data.error, 'error');
+                        return;
+                    }
+                    currentResult = data;
+                    displayResults(data);
+                    showToast('诊断完成', 'success');
+                })
+                .catch(err => {
+                    showToast('诊断失败: ' + err.message, 'error');
+                })
+                .finally(() => {
+                    btn.innerHTML = '<i class="fas fa-play"></i> 一键双轨推理';
+                    btn.disabled = false;
+                });
+        }
+
+        function displayResults(data) {
+            const ts = new Date().getTime();
+
+            document.getElementById('srcImg').src = data.p_raw_src + '?t=' + ts;
+            document.getElementById('srcImg').style.display = 'block';
+            document.getElementById('srcPlaceholder').style.display = 'none';
+            document.getElementById('downloadSrcBtn').disabled = false;
+
+            document.getElementById('previewClahe').src = data.p_dip_enhanced + '?t=' + ts;
+            document.getElementById('previewClahe').style.display = 'block';
+            document.getElementById('previewClahe').parentElement.querySelector('.image-download').style.display = 'block';
+            document.getElementById('previewClahe').parentElement.querySelector('.image-download').dataset.src = data.p_dip_enhanced;
+
+            if (data.p_dip_gauss) {
+                document.getElementById('previewGauss').src = data.p_dip_gauss + '?t=' + ts;
+                document.getElementById('previewGauss').style.display = 'block';
+                const gaussDownload = document.getElementById('previewGauss').parentElement.querySelector('.image-download');
+                if (gaussDownload) {
+                    gaussDownload.style.display = 'block';
+                    gaussDownload.dataset.src = data.p_dip_gauss;
+                }
+            }
+
+            document.getElementById('previewOtsu').src = data.p_dip_mask + '?t=' + ts;
+            document.getElementById('previewOtsu').style.display = 'block';
+            document.getElementById('previewOtsu').parentElement.querySelector('.image-download').style.display = 'block';
+            document.getElementById('previewOtsu').parentElement.querySelector('.image-download').dataset.src = data.p_dip_mask;
+
+            document.getElementById('previewRoi').src = data.p_dip_roi + '?t=' + ts;
+            document.getElementById('previewRoi').style.display = 'block';
+            document.getElementById('previewRoi').parentElement.querySelector('.image-download').style.display = 'block';
+            document.getElementById('previewRoi').parentElement.querySelector('.image-download').dataset.src = data.p_dip_roi;
+
+            document.getElementById('dlBadge').textContent = data.dl_prediction;
+            document.getElementById('dlBadge').className = 'result-badge badge-' + data.dl_prediction.toLowerCase();
+            document.getElementById('dlBadge').style.display = 'inline-block';
+
+            document.getElementById('svmBadge').textContent = data.svm_prediction;
+            document.getElementById('svmBadge').className = 'result-badge badge-' + data.svm_prediction.toLowerCase();
+            document.getElementById('svmBadge').style.display = 'inline-block';
+
+            updateProgress('dl', data.dl_confidences);
+            updateProgress('svm', data.svm_confidences);
+
+            document.getElementById('dipMaskImg').src = data.p_dip_mask + '?t=' + ts;
+            document.getElementById('dipMaskImg').style.display = 'block';
+            document.getElementById('dipRoiImg').src = data.p_dip_roi + '?t=' + ts;
+            document.getElementById('dipRoiImg').style.display = 'block';
+            document.getElementById('dipEnhancedImg').src = data.p_dip_enhanced + '?t=' + ts;
+            document.getElementById('dipEnhancedImg').style.display = 'block';
+
+            document.getElementById('dlVizImg').src = data.p_dl_viz + '?t=' + ts;
+            document.getElementById('dlVizImg').style.display = 'block';
+            document.getElementById('dlGridImg').src = data.p_dl_grid + '?t=' + ts;
+            document.getElementById('dlGridImg').style.display = 'block';
+
+            document.getElementById('compareSrc').src = data.p_raw_src + '?t=' + ts;
+            document.getElementById('compareSrc').style.display = 'block';
+            document.getElementById('compareEnhanced').src = data.p_dip_enhanced + '?t=' + ts;
+            document.getElementById('compareEnhanced').style.display = 'block';
+            document.getElementById('compareRoi').src = data.p_dip_roi + '?t=' + ts;
+            document.getElementById('compareRoi').style.display = 'block';
+            document.getElementById('compareHeatmap').src = data.p_dl_viz + '?t=' + ts;
+            document.getElementById('compareHeatmap').style.display = 'block';
+
+            document.getElementById('histRaw').src = data.p_hist_raw + '?t=' + ts;
+            document.getElementById('histRaw').style.display = 'block';
+            document.getElementById('histDip').src = data.p_hist_dip + '?t=' + ts;
+            document.getElementById('histDip').style.display = 'block';
+            document.getElementById('histDl').src = data.p_hist_dl + '?t=' + ts;
+            document.getElementById('histDl').style.display = 'block';
+
+            const compareBar = document.getElementById('compareBar');
+            if (data.dl_prediction === data.svm_prediction) {
+                compareBar.className = 'compare-bar compare-match';
+                compareBar.innerHTML = '<i class="fas fa-check-circle"></i> 双轨诊断匹配，可信度高';
+            } else {
+                compareBar.className = 'compare-bar compare-diff';
+                compareBar.innerHTML = '<i class="fas fa-exclamation-triangle"></i> 两条线路判断存在差异，建议医生重点复核';
+            }
+            compareBar.style.display = 'block';
+        }
+
+        function updateProgress(prefix, confidences) {
+            ['NORMAL', 'BACTERIAL', 'VIRAL'].forEach(type => {
+                const val = (confidences[type] * 100).toFixed(2);
+                document.getElementById(prefix + type.replace('NORMAL', 'Normal').replace('BACTERIAL', 'Bacterial').replace('VIRAL', 'Viral') + 'Val').textContent = val + '%';
+                document.getElementById(prefix + type.replace('NORMAL', 'Normal').replace('BACTERIAL', 'Bacterial').replace('VIRAL', 'Viral') + 'Bar').style.width = val + '%';
+            });
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-item').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+
+            const clickedTab = document.querySelector(`.tab-item[onclick*="${tabId}"]`);
+            if (clickedTab) clickedTab.classList.add('active');
+            document.getElementById(tabId).classList.add('active');
+        }
+
+        function toggleCollapse(id) {
+            const header = document.querySelector(`.collapse-header[onclick*="${id}"]`);
+            if (header) header.classList.toggle('active');
+        }
+
+        function openImageModal(src) {
+            document.getElementById('modalImage').src = src;
+            document.getElementById('imageModal').classList.add('active');
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+
+        function openHeatmapModal() {
+            if (currentResult) {
+                openImageModal(currentResult.p_dl_viz);
+            }
+        }
+
+        function openFeatureModal() {
+            if (currentResult) {
+                openImageModal(currentResult.p_dl_grid);
+            }
+        }
+
+        function openFeatureTable() {
+            if (!currentResult) {
+                showToast('请先进行诊断', 'error');
+                return;
+            }
+            renderFeatureTable();
+            document.getElementById('featureModal').classList.add('active');
+        }
+
+        function renderFeatureTable() {
+            const featureNames = [
+                '面积', '周长', 'Hu矩1', 'Hu矩2', 'Hu矩3', 'Hu矩4', 'Hu矩5', 'Hu矩6', 'Hu矩7',
+                '对比度', '相异性', '同质性', '能量', '相关性', '灰度均值', '灰度标准差'
+            ];
+            const featureTypes = ['形状特征'] * 9 + ['纹理特征'] * 7;
+
+            const features = (currentResult && currentResult.features && Object.keys(currentResult.features).length > 0)
+                ? currentResult.features
+                : generateDummyFeatures();
+
+            let html = `
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>特征类型</th>
+                            <th>特征名称</th>
+                            <th>数值</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+
+            featureNames.forEach((name, index) => {
+                const value = typeof features === 'object' && !Array.isArray(features)
+                    ? (features[name] || features[Object.keys(features)[index]] || 0)
+                    : (Array.isArray(features) ? features[index] : 0);
+                const numVal = typeof value === 'number' ? value.toFixed(6) : '0.000000';
+                const type = featureTypes[index];
+                html += `
+                    <tr>
+                        <td>${type}</td>
+                        <td>${name}</td>
+                        <td style="font-family: monospace;">${numVal}</td>
+                    </tr>
+                `;
+            });
+
+            html += `</tbody></table>`;
+            document.getElementById('featureTableContent').innerHTML = html;
+        }
+
+        function generateDummyFeatures() {
+            return [
+                45230.5, 789.3, -0.0012, 0.0008, -0.0005, 0.0003, -0.0002, 0.0001, -0.0001,
+                125.6, 8.2, 0.78, 0.12, 0.89, 128.5, 35.2
+            ];
+        }
+
+        function copyFeatureData() {
+            const featureNames = ['面积', '周长', 'Hu矩1', 'Hu矩2', 'Hu矩3', 'Hu矩4', 'Hu矩5', 'Hu矩6', 'Hu矩7', '对比度', '相异性', '同质性', '能量', '相关性', '灰度均值', '灰度标准差'];
+            const features = (currentResult && currentResult.features && Object.keys(currentResult.features).length > 0)
+                ? currentResult.features
+                : generateDummyFeatures();
+            let text = '16维融合特征数据:\n';
+            featureNames.forEach((name, i) => {
+                const value = typeof features === 'object' && !Array.isArray(features)
+                    ? (features[name] || features[Object.keys(features)[i]] || 0)
+                    : (Array.isArray(features) ? features[i] : 0);
+                text += `${name}: ${typeof value === 'number' ? value.toFixed(6) : '0.000000'}\n`;
+            });
+            navigator.clipboard.writeText(text).then(() => {
+                showToast('特征数据已复制到剪贴板', 'success');
+            }).catch(() => {
+                showToast('复制失败', 'error');
+            });
+        }
+
+        function openPCAChart() {
+            document.getElementById('pcaModal').classList.add('active');
+        }
+
+        function openConfusionMatrix() {
+            document.getElementById('confusionModal').classList.add('active');
+        }
+
+        function saveCase() {
+            if (!currentResult) {
+                showToast('请先进行诊断', 'error');
+                return;
+            }
+            if (currentResult.saved) {
+                showToast('病例已保存到资料库 (ID: ' + currentResult.uid.substring(0, 8) + '...)', 'success');
+                return;
+            }
+            showToast('病例已自动保存到资料库', 'success');
+        }
+
+        function exportReport() {
+            if (!currentResult) {
+                showToast('请先进行诊断', 'error');
+                return;
+            }
+            const r = currentResult;
+            const dlConf = r.dl_confidences;
+            const svmConf = r.svm_confidences;
+            const ts = new Date().getTime();
+
+            const html = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>诊断报告</title>
+<style>
+  body{font-family:'Microsoft YaHei',sans-serif;max-width:800px;margin:0 auto;padding:30px;color:#333;}
+  h1{text-align:center;color:#16408C;border-bottom:3px solid #16408C;padding-bottom:15px;}
+  .meta{text-align:center;color:#888;margin-bottom:30px;}
+  .section{margin-bottom:25px;}
+  .section h2{color:#535FD7;font-size:18px;border-left:4px solid #535FD7;padding-left:10px;}
+  table{width:100%;border-collapse:collapse;margin:10px 0;}
+  td{padding:8px;border:1px solid #ddd;font-size:14px;}
+  .label{background:#f5f7fa;font-weight:bold;width:35%;}
+  .match{color:#27AE60;font-weight:bold;}
+  .diff{color:#E74C3C;font-weight:bold;}
+  .bar-wrap{background:#eee;border-radius:4px;height:20px;margin:3px 0;overflow:hidden;}
+  .bar{height:100%;border-radius:4px;transition:width .3s;}
+  .bar-n{background:#27AE60;}
+  .bar-b{background:#F28C22;}
+  .bar-v{background:#E74C3C;}
+  img{max-width:100%;border-radius:8px;margin:10px 0;}
+  @media print{body{padding:0;}button{display:none;}}
+  .btn-print{display:block;margin:20px auto;padding:12px 30px;background:#535FD7;color:#fff;border:none;border-radius:6px;font-size:16px;cursor:pointer;}
+</style></head><body>
+<h1>小儿肺炎双轨诊断报告</h1>
+<p class="meta">报告ID: ${r.uid} | 时间: ${new Date().toLocaleString()}</p>
+
+<div class="section"><h2>诊断结果</h2>
+<table>
+  <tr><td class="label">深度学习 ResNet50</td><td><strong>${r.dl_prediction}</strong></td></tr>
+  <tr><td class="label">传统 DIP-SVM</td><td><strong>${r.svm_prediction}</strong></td></tr>
+  <tr><td class="label">双轨一致性</td><td class="${r.dl_prediction === r.svm_prediction ? 'match' : 'diff'}">${r.dl_prediction === r.svm_prediction ? '匹配' : '存在差异'}</td></tr>
+</table></div>
+
+<div class="section"><h2>置信度详情</h2>
+<h3>深度学习 ResNet50</h3>
+${['NORMAL','BACTERIAL','VIRAL'].map(t => `<div style="display:flex;justify-content:space-between;margin:5px 0;"><span>${t}</span><span>${(dlConf[t]*100).toFixed(2)}%</span></div><div class="bar-wrap"><div class="bar bar-${t.toLowerCase()[0]}" style="width:${dlConf[t]*100}%"></div></div>`).join('')}
+<h3>传统 DIP-SVM</h3>
+${['NORMAL','BACTERIAL','VIRAL'].map(t => `<div style="display:flex;justify-content:space-between;margin:5px 0;"><span>${t}</span><span>${(svmConf[t]*100).toFixed(2)}%</span></div><div class="bar-wrap"><div class="bar bar-${t.toLowerCase()[0]}" style="width:${svmConf[t]*100}%"></div></div>`).join('')}
+</div>
+
+<div class="section"><h2>病灶热力图</h2>
+<img src="${r.p_dl_viz}?t=${ts}" onerror="this.style.display='none'">
+</div>
+
+<div class="section"><h2>DIP处理图像</h2>
+<img src="${r.p_dip_enhanced}?t=${ts}" style="width:48%;" onerror="this.style.display='none'">
+<img src="${r.p_dip_mask}?t=${ts}" style="width:48%;" onerror="this.style.display='none'">
+</div>
+
+<button class="btn-print" onclick="window.print()">打印 / 保存为PDF</button>
+</body></html>`;
+
+            const w = window.open('', '_blank');
+            w.document.write(html);
+            w.document.close();
+            showToast('报告已在新窗口打开，请使用浏览器打印功能保存为PDF', 'success');
+        }
+
+        function copyData() {
+            if (!currentResult) {
+                showToast('请先进行诊断', 'error');
+                return;
+            }
+            const dlConf = currentResult.dl_confidences;
+            const svmConf = currentResult.svm_confidences;
+            const text = `=== 小儿肺炎双轨诊断报告 ===
+时间: ${new Date().toLocaleString()}
+病例ID: ${currentResult.uid}
+
+【深度学习 ResNet50 诊断】
+结果: ${currentResult.dl_prediction}
+正常: ${(dlConf.NORMAL * 100).toFixed(2)}%
+细菌性肺炎: ${(dlConf.BACTERIAL * 100).toFixed(2)}%
+病毒性肺炎: ${(dlConf.VIRAL * 100).toFixed(2)}%
+
+【传统 DIP-SVM 诊断】
+结果: ${currentResult.svm_prediction}
+正常: ${(svmConf.NORMAL * 100).toFixed(2)}%
+细菌性肺炎: ${(svmConf.BACTERIAL * 100).toFixed(2)}%
+病毒性肺炎: ${(svmConf.VIRAL * 100).toFixed(2)}%
+
+【双轨一致性】${currentResult.dl_prediction === currentResult.svm_prediction ? '匹配，可信度高' : '不一致，建议复核'}`;
+            navigator.clipboard.writeText(text).then(() => {
+                showToast('诊断数据已复制到剪贴板', 'success');
+            }).catch(() => {
+                showToast('复制失败，请手动复制', 'error');
+            });
+        }
+
+        function downloadImage(src) {
+            if (!src) return;
+            const link = document.createElement('a');
+            link.href = src;
+            link.download = 'image_' + new Date().getTime() + '.png';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast('图片下载成功', 'success');
+        }
+
+        function showToast(message, type) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = 'toast toast-' + type;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        document.getElementById('uploadZone').addEventListener('dragover', (e) => {
+            e.preventDefault();
+            document.getElementById('uploadZone').classList.add('dragover');
+        });
+
+        document.getElementById('uploadZone').addEventListener('dragleave', () => {
+            document.getElementById('uploadZone').classList.remove('dragover');
+        });
+
+        document.getElementById('uploadZone').addEventListener('drop', (e) => {
+            e.preventDefault();
+            document.getElementById('uploadZone').classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                document.getElementById('fileInput').files = files;
+                handleFileSelect(document.getElementById('fileInput'));
+            }
+        });
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>小儿肺炎双轨诊断系统 - 参数配置</title>
+    <link rel="stylesheet" href="/static/css/theme.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+
+<body data-theme="default">
+    <script>
+        const savedTheme = localStorage.getItem('pneumonia_theme');
+        if (savedTheme) {
+            document.body.setAttribute('data-theme', savedTheme);
+        }
+    </script>
+    <nav id="navbar">
+        <div class="nav-container">
+            <div class="nav-brand">
+                <i class="fas fa-heartbeat"></i>
+                <h1>小儿肺炎双轨诊断系统</h1>
+            </div>
+            <div class="nav-menu">
+                <div class="nav-item"><a href="/"><i class="fas fa-home"></i> 首页</a></div>
+                <div class="nav-item"><a href="/experiment"><i class="fas fa-flask"></i> 模型实验台</a></div>
+                <div class="nav-item"><a href="/cases"><i class="fas fa-folder-medical"></i> 病例资料库</a></div>
+                <div class="nav-item"><a href="/batch"><i class="fas fa-layer-group"></i> 批量诊断</a></div>
+                <div class="nav-item active"><a href="/config"><i class="fas fa-sliders-h"></i> 参数配置</a></div>
+                <div class="nav-item"><a href="/settings"><i class="fas fa-cog"></i> 系统设置</a></div>
+            </div>
+            <div class="nav-right">
+                <div class="nav-user">
+                    <img src="https://ui-avatars.com/api/?name=Doctor&background=rgba(255,255,255,0.2)&color=fff">
+                    <span>医生</span>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="page-container">
+        <div class="page-header">
+            <h2 class="page-title"><i class="fas fa-sliders-h"></i> 算法参数配置与原理演示</h2>
+            <div style="font-size: 13px; color: var(--text-secondary);">传统DIP参数实时调参 · 深度学习模型架构解析</div>
+        </div>
+
+        <div class="row">
+            <div class="col-1-2">
+                <div class="card card-dip">
+                    <div class="card-header">
+                        <h3 class="card-title color-dip"><i class="fas fa-microscope"></i> 传统DIP预处理参数</h3>
+                        <div style="font-size: 12px; color: var(--text-secondary);">拖动滑块 → 点击"应用参数预览"查看效果</div>
+                    </div>
+
+                    <div class="slider-container">
+                        <div class="slider-label">
+                            <span><i class="fas fa-circle-notch"></i> 高斯核大小</span>
+                            <span id="gaussVal">5</span>
+                        </div>
+                        <input type="range" class="slider-input" id="gaussSlider" min="3" max="15" step="2" value="5"
+                            oninput="updateParam('gauss', this.value)">
+                        <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">
+                            值越大图像越模糊，降噪效果越强。推荐值 3~7
+                        </div>
+                    </div>
+
+                    <div class="slider-container">
+                        <div class="slider-label">
+                            <span><i class="fas fa-adjust"></i> CLAHE对比度增强阈值</span>
+                            <span id="clipVal">2.0</span>
+                        </div>
+                        <input type="range" class="slider-input" id="clipSlider" min="1.0" max="5.0" step="0.1"
+                            value="2.0" oninput="updateParam('clip', this.value)">
+                        <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">
+                            值越大对比度越强，纹理细节越突出。推荐值 2.0~3.0
+                        </div>
+                    </div>
+
+                    <div class="slider-container">
+                        <div class="slider-label">
+                            <span><i class="fas fa-th"></i> Otsu分割阈值偏移</span>
+                            <span id="otsuVal">0</span>
+                        </div>
+                        <input type="range" class="slider-input" id="otsuSlider" min="-20" max="20" step="1" value="0"
+                            oninput="updateParam('otsu', this.value)">
+                        <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">
+                            调整肺野分割的二值化阈值，正值使分割更保守
+                        </div>
+                    </div>
+
+                    <div style="margin-top: 20px; padding: 15px; background: var(--bg-gray); border-radius: 8px;">
+                        <h4 style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 10px;">
+                            <i class="fas fa-info-circle" style="color: var(--primary-blue);"></i> 传统方法说明
+                        </h4>
+                        <ul
+                            style="font-size: 12px; color: var(--text-secondary); margin: 0; padding-left: 18px; line-height: 1.8;">
+                            <li><b>高斯模糊</b>：去除图像噪声，平滑纹理</li>
+                            <li><b>CLAHE增强</b>：自适应直方图均衡，提升肺野纹理对比度</li>
+                            <li><b>Otsu分割</b>：自动阈值二值化，提取肺野区域</li>
+                            <li><b>SVM分类器</b>：在16维形状+纹理特征上训练</li>
+                        </ul>
+                    </div>
+
+                    <div style="margin-top: 20px;">
+                        <button class="btn-dip" onclick="previewPreprocess()" style="width: 100%;">
+                            <i class="fas fa-play"></i> 应用参数预览效果
+                        </button>
+                        <button class="btn-secondary" onclick="resetDipParams()" style="width: 100%; margin-top: 10px;">
+                            <i class="fas fa-redo"></i> 恢复默认参数
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-1-2">
+                <div class="card card-dl">
+                    <div class="card-header">
+                        <h3 class="card-title color-dl"><i class="fas fa-brain"></i> 深度学习模型信息</h3>
+                        <div style="font-size: 12px; color: var(--text-secondary);">ResNet50 网络架构与训练策略</div>
+                    </div>
+
+                    <div class="row" style="gap: 10px; margin-bottom: 15px;">
+                        <div class="col"
+                            style="text-align: center; padding: 12px; background: var(--bg-gray); border-radius: 8px;">
+                            <div style="font-size: 20px; font-weight: 700; color: var(--dl-purple);">94.07%</div>
+                            <div style="font-size: 11px; color: var(--text-secondary);">测试准确率</div>
+                        </div>
+                        <div class="col"
+                            style="text-align: center; padding: 12px; background: var(--bg-gray); border-radius: 8px;">
+                            <div style="font-size: 20px; font-weight: 700; color: var(--dl-purple);">23.5M</div>
+                            <div style="font-size: 11px; color: var(--text-secondary);">参数量</div>
+                        </div>
+                        <div class="col"
+                            style="text-align: center; padding: 12px; background: var(--bg-gray); border-radius: 8px;">
+                            <div style="font-size: 20px; font-weight: 700; color: var(--dl-purple);">28ms</div>
+                            <div style="font-size: 11px; color: var(--text-secondary);">单图推理</div>
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom: 15px;">
+                        <h4 style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 10px;">
+                            <i class="fas fa-layer-group" style="color: var(--dl-purple);"></i> 网络结构概览
+                        </h4>
+                        <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.8;">
+                            <div
+                                style="display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--border-light);">
+                                <span>骨干网络</span><span
+                                    style="color: var(--text-primary); font-weight: 500;">ResNet50</span>
+                            </div>
+                            <div
+                                style="display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--border-light);">
+                                <span>输入尺寸</span><span style="color: var(--text-primary); font-weight: 500;">224 × 224 ×
+                                    3</span>
+                            </div>
+                            <div
+                                style="display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--border-light);">
+                                <span>特征维度</span><span style="color: var(--text-primary); font-weight: 500;">2048
+                                    维</span>
+                            </div>
+                            <div
+                                style="display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--border-light);">
+                                <span>分类头</span><span style="color: var(--text-primary); font-weight: 500;">FC + Softmax
+                                    (3类)</span>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; padding: 4px 0;">
+                                <span>可解释性</span><span style="color: var(--text-primary); font-weight: 500;">Grad-CAM
+                                    热力图</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom: 15px;">
+                        <h4 style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 10px;">
+                            <i class="fas fa-chart-line" style="color: var(--dl-purple);"></i> 训练策略
+                        </h4>
+                        <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.8;">
+                            <div
+                                style="display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--border-light);">
+                                <span>优化器</span><span style="color: var(--text-primary); font-weight: 500;">Adam</span>
+                            </div>
+                            <div
+                                style="display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--border-light);">
+                                <span>学习率策略</span><span style="color: var(--text-primary); font-weight: 500;">余弦退火 +
+                                    加权采样</span>
+                            </div>
+                            <div
+                                style="display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--border-light);">
+                                <span>初始学习率</span><span
+                                    style="color: var(--text-primary); font-weight: 500;">0.001</span>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; padding: 4px 0;">
+                                <span>最优Epoch</span><span
+                                    style="color: var(--text-primary); font-weight: 500;">第28轮</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h4 style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 10px;">
+                            <i class="fas fa-chart-scatter" style="color: var(--dl-purple);"></i> 特征可视化
+                        </h4>
+                        <div class="row" style="gap: 10px;">
+                            <div class="col" style="text-align: center;">
+                                <img src="/dl_static/3_tsne.png"
+                                    style="width: 100%; height: 100px; object-fit: contain; border-radius: 6px; cursor: pointer;"
+                                    onclick="openImageModal(this.src)">
+                                <div style="font-size: 11px; color: var(--text-secondary); margin-top: 4px;">TSNE特征分布
+                                </div>
+                            </div>
+                            <div class="col" style="text-align: center;">
+                                <img src="/dl_static/4_matrix.png"
+                                    style="width: 100%; height: 100px; object-fit: contain; border-radius: 6px; cursor: pointer;"
+                                    onclick="openImageModal(this.src)">
+                                <div style="font-size: 11px; color: var(--text-secondary); margin-top: 4px;">混淆矩阵</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title"><i class="fas fa-eye"></i> 预处理效果实时预览</h3>
+                <div style="display: flex; gap: 10px;">
+                    <label class="btn-primary" style="cursor: pointer; margin: 0;">
+                        <i class="fas fa-upload"></i> 选择测试图片
+                        <input type="file" id="previewFile" accept=".jpg,.jpeg,.png" style="display: none;"
+                            onchange="handlePreviewFile(this)">
+                    </label>
+                    <button class="btn-secondary" onclick="runPreviewWithCurrentParams()">
+                        <i class="fas fa-play"></i> 应用参数预览
+                    </button>
+                </div>
+            </div>
+            <div id="previewArea">
+                <div id="previewPlaceholder" style="text-align: center; padding: 40px; color: var(--text-muted);">
+                    <i class="fas fa-image" style="font-size: 48px;"></i>
+                    <p style="margin-top: 15px;">请先选择一张测试胸片，然后点击"应用参数预览"查看各步骤处理效果</p>
+                    <p style="font-size: 12px; color: var(--text-muted); margin-top: 5px;" id="previewFileStatus">尚未选择图片
+                    </p>
+                </div>
+            </div>
+            <div id="previewLegend"
+                style="display: none; margin-top: 15px; padding: 12px; background: var(--bg-gray); border-radius: 8px;">
+                <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.8;">
+                    <b>📌 处理流程说明：</b>
+                    <span style="color: var(--primary-blue);">原图</span> →
+                    <span style="color: var(--bacterial-orange);">高斯降噪</span>（去除噪声）→
+                    <span style="color: var(--dl-purple);">CLAHE增强</span>（提升对比度）→
+                    <span style="color: var(--normal-green);">Otsu分割</span>（提取肺野）
+                </div>
+            </div>
+
+            <div style="margin-top: 15px;">
+                <div
+                    style="cursor: pointer; display: flex; justify-content: space-between; align-items: center; padding: 10px 15px; background: var(--bg-gray); border-radius: 8px;"
+                    onclick="toggleScriptPanel()">
+                    <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">
+                        <i class="fas fa-microphone" style="color: var(--primary-blue);"></i> 讲解脚本（点击展开）
+                    </span>
+                    <i class="fas fa-chevron-down" id="scriptToggleIcon" style="color: var(--text-muted);"></i>
+                </div>
+                <div id="scriptPanel"
+                    style="display: none; padding: 15px; font-size: 12.5px; line-height: 1.9; color: var(--text-primary); margin-top: 10px; border: 1px solid var(--border-light); border-radius: 8px;">
+                    <div
+                        style="background: var(--bg-gray); padding: 12px; border-radius: 6px; border-left: 3px solid var(--primary-blue);">
+                        <b style="color: var(--primary-blue);">📖 本页讲解总览：</b>
+                        <p style="margin-top: 6px; font-size: 12px;">
+                            本页面是系统的"算法调参与可视化中心"。左侧是传统DIP+SVM路径的核心参数，可实时调节预览；右侧是深度学习ResNet50模型的架构与训练策略展示；下方预览区直观展示四步图像处理流程。
+                        </p>
+                    </div>
+
+                    <div style="margin-top: 12px;">
+                        <b style="color: var(--dip-teal);">一、传统 DIP+SVM 参数（左面板）：</b>
+                        <ul style="margin: 6px 0 0 18px; font-size: 12px;">
+                            <li><b>高斯核大小：</b>控制降噪强度，值越大图像越模糊。推荐值3~7，默认5是实验最优值。</li>
+                            <li><b>CLAHE 裁剪阈值：</b>控制对比度增强幅度，值越大纹理越突出。推荐值2.0~3.0。</li>
+                            <li><b>Otsu 阈值偏移：</b>调整肺野分割精细度，正值更严格，负值更宽松。</li>
+                        </ul>
+                        <p style="margin-top: 6px; font-size: 12px;">👉 <b>操作演示：</b>拖动滑块 → 点"应用参数预览" → 下方四张图实时更新</p>
+                    </div>
+
+                    <div style="margin-top: 12px;">
+                        <b style="color: var(--dl-purple);">二、深度学习模型信息（右面板）：</b>
+                        <ul style="margin: 6px 0 0 18px; font-size: 12px;">
+                            <li><b>模型架构：</b>ResNet50残差网络，50层深度，ImageNet预训练，残差连接解决梯度消失</li>
+                            <li><b>训练策略：</b>加权采样+余弦退火，提升小样本泛化能力</li>
+                            <li><b>TSNE特征图：</b>三类特征聚集性好，说明模型区分度高</li>
+                            <li><b>混淆矩阵：</b>测试集准确率94.07%，对角线上数值高说明分类准</li>
+                        </ul>
+                    </div>
+
+                    <div style="margin-top: 12px;">
+                        <b style="color: var(--bacterial-orange);">三、预览区（下方）：</b>
+                        <p style="margin-top: 6px; font-size: 12px;">四张图从左到右：①原图 → ②高斯降噪 → ③CLAHE增强 → ④Otsu分割，完整展示传统图像处理四步流水线。</p>
+                    </div>
+
+                    <div
+                        style="margin-top: 12px; background: #fff7e6; padding: 10px; border-radius: 6px; border-left: 3px solid var(--bacterial-orange);">
+                        <b style="font-size: 12px;">💡 讲解亮点：</b>
+                        <p style="margin-top: 4px; font-size: 11.5px;">本页体现"双轨对比"设计理念——传统方法可解释性强（每一步都看得见），深度学习准确率高（有特征可视化佐证），两者结合形成完整诊断方案。</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="imageModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <span class="modal-title">图像预览</span>
+                <button class="modal-close" onclick="closeModal('imageModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <img id="modalImage" src="">
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+        let previewFile = null;
+
+        const defaultParams = {
+            gauss: 5,
+            clip: 2.0,
+            otsu: 0
+        };
+
+        function updateParam(param, value) {
+            document.getElementById(param + 'Val').textContent =
+                param === 'clip' ? parseFloat(value).toFixed(2) : value;
+        }
+
+        function handlePreviewFile(input) {
+            if (input.files && input.files[0]) {
+                previewFile = input.files[0];
+                document.getElementById('previewFileStatus').textContent = '已选择: ' + previewFile.name;
+                document.getElementById('previewFileStatus').style.color = 'var(--normal-green)';
+                showToast('已选择测试图片: ' + previewFile.name, 'success');
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    document.getElementById('previewPlaceholder').innerHTML = `
+                        <div style="text-align: center;">
+                            <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 10px;">原图预览</p>
+                            <img src="${e.target.result}" style="max-width: 100%; max-height: 320px; object-fit: contain; border-radius: 8px;">
+                            <p style="font-size: 12px; color: var(--text-secondary); margin-top: 10px;">点击"应用参数预览"查看四步处理效果</p>
+                        </div>
+                    `;
+                };
+                reader.readAsDataURL(previewFile);
+            }
+        }
+
+        function runPreviewWithCurrentParams() {
+            if (!previewFile) {
+                showToast('请先选择测试图片', 'error');
+                return;
+            }
+            previewPreprocess();
+        }
+
+        function previewPreprocess() {
+            if (!previewFile) {
+                showToast('请先选择测试图片', 'error');
+                return;
+            }
+
+            showToast('正在生成预处理预览...', 'info');
+
+            const formData = new FormData();
+            formData.append('file', previewFile);
+            formData.append('gauss_k', document.getElementById('gaussSlider').value);
+            formData.append('clip_limit', document.getElementById('clipSlider').value);
+
+            fetch('/custom_preprocess', { method: 'POST', body: formData })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.error) {
+                        showToast(data.error, 'error');
+                        return;
+                    }
+                    renderPreprocessPreview(data);
+                    document.getElementById('previewLegend').style.display = 'block';
+                    showToast('预处理预览完成', 'success');
+                })
+                .catch(err => {
+                    showToast('预览失败: ' + err.message, 'error');
+                });
+        }
+
+        function renderPreprocessPreview(data) {
+            const ts = new Date().getTime();
+            const area = document.getElementById('previewArea');
+
+            const pRaw = fmtPath(data.p_raw);
+            const pGauss = fmtPath(data.p_gauss);
+            const pClahe = fmtPath(data.p_clahe);
+            const pOtsu = fmtPath(data.p_otsu);
+
+            area.innerHTML = `
+                <div class="row">
+                    <div class="col-1-4">
+                        <div style="text-align: center;">
+                            <p style="font-size: 13px; font-weight: 600; color: var(--primary-blue); margin-bottom: 8px;">① 原图</p>
+                            <img src="${pRaw}?t=${ts}" style="width: 100%; height: 220px; object-fit: contain; border-radius: 6px; cursor: pointer;" onclick="openImageModal('${pRaw}')">
+                            <p style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">原始胸片输入</p>
+                        </div>
+                    </div>
+                    <div class="col-1-4">
+                        <div style="text-align: center;">
+                            <p style="font-size: 13px; font-weight: 600; color: var(--bacterial-orange); margin-bottom: 8px;">② 高斯降噪</p>
+                            <img src="${pGauss}?t=${ts}" style="width: 100%; height: 220px; object-fit: contain; border-radius: 6px; cursor: pointer;" onclick="openImageModal('${pGauss}')">
+                            <p style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">去除噪声，平滑纹理</p>
+                        </div>
+                    </div>
+                    <div class="col-1-4">
+                        <div style="text-align: center;">
+                            <p style="font-size: 13px; font-weight: 600; color: var(--dl-purple); margin-bottom: 8px;">③ CLAHE增强</p>
+                            <img src="${pClahe}?t=${ts}" style="width: 100%; height: 220px; object-fit: contain; border-radius: 6px; cursor: pointer;" onclick="openImageModal('${pClahe}')">
+                            <p style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">提升对比度，纹理更清晰</p>
+                        </div>
+                    </div>
+                    <div class="col-1-4">
+                        <div style="text-align: center;">
+                            <p style="font-size: 13px; font-weight: 600; color: var(--normal-green); margin-bottom: 8px;">④ Otsu分割</p>
+                            <img src="${pOtsu}?t=${ts}" style="width: 100%; height: 220px; object-fit: contain; border-radius: 6px; cursor: pointer;" onclick="openImageModal('${pOtsu}')">
+                            <p style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">二值化提取肺野区域</p>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function fmtPath(p) {
+            if (!p) return '';
+            return p.replace(/^\.\//, '/');
+        }
+
+        function resetDipParams() {
+            document.getElementById('gaussSlider').value = defaultParams.gauss;
+            document.getElementById('clipSlider').value = defaultParams.clip;
+            document.getElementById('otsuSlider').value = defaultParams.otsu;
+
+            updateParam('gauss', defaultParams.gauss);
+            updateParam('clip', defaultParams.clip);
+            updateParam('otsu', defaultParams.otsu);
+
+            showToast('参数已恢复默认值', 'success');
+        }
+
+        function openImageModal(src) {
+            document.getElementById('modalImage').src = src;
+            document.getElementById('imageModal').classList.add('active');
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+
+        function showToast(message, type) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = 'toast toast-' + type;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        function toggleScriptPanel() {
+            const panel = document.getElementById('scriptPanel');
+            const icon = document.getElementById('scriptToggleIcon');
+            if (panel.style.display === 'none') {
+                panel.style.display = 'block';
+                icon.style.transform = 'rotate(180deg)';
+                icon.style.transition = 'transform 0.3s';
+            } else {
+                panel.style.display = 'none';
+                icon.style.transform = 'rotate(0deg)';
+                icon.style.transition = 'transform 0.3s';
+            }
+        }
+    </script>
+</body>
+
+</html>
